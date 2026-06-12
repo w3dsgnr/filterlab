@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <filter id="f">
+      <feTurbulence type="fractalNoise" baseFrequency="0.15" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+    </filter>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#17171a"/>
+  <text x="16" y="22" font-family="monospace" font-size="17" font-weight="bold" fill="#ededf0" text-anchor="middle" filter="url(#f)">fl</text>
+</svg>
