@@ -16,8 +16,7 @@ const KNOWN_KINDS: PrimitiveKind[] = [
   "componentTransfer",
 ];
 
-function toBase64Url(json: string): string {
-  const bytes = new TextEncoder().encode(json);
+function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   bytes.forEach((b) => {
     binary += String.fromCharCode(b);
@@ -25,14 +24,21 @@ function toBase64Url(json: string): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(s: string): string {
+function base64UrlToBytes(s: string): Uint8Array {
   const base64 = s.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(base64);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
-export function encodeState(state: FilterState): string {
+async function pipeBytes(
+  bytes: Uint8Array,
+  transform: CompressionStream | DecompressionStream,
+): Promise<Uint8Array> {
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(transform);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+export async function encodeState(state: FilterState): Promise<string> {
   const payload = {
     v: 1,
     t: state.target,
@@ -45,12 +51,23 @@ export function encodeState(state: FilterState): string {
       ...pr.params,
     })),
   };
-  return toBase64Url(JSON.stringify(payload));
+  const json = new TextEncoder().encode(JSON.stringify(payload));
+  const deflated = await pipeBytes(json, new CompressionStream("deflate-raw"));
+  return bytesToBase64Url(deflated);
 }
 
-export function decodeState(encoded: string): FilterState | null {
+export async function decodeState(encoded: string): Promise<FilterState | null> {
   try {
-    const raw = JSON.parse(fromBase64Url(encoded)) as Record<string, unknown>;
+    const bytes = base64UrlToBytes(encoded);
+    let json: string;
+    try {
+      const inflated = await pipeBytes(bytes, new DecompressionStream("deflate-raw"));
+      json = new TextDecoder().decode(inflated);
+    } catch {
+      // legacy links: plain (uncompressed) base64url JSON
+      json = new TextDecoder().decode(bytes);
+    }
+    const raw = JSON.parse(json) as Record<string, unknown>;
     if (!raw || !Array.isArray(raw.p)) return null;
 
     const primitives: FilterPrimitive[] = [];
@@ -76,7 +93,7 @@ export function decodeState(encoded: string): FilterState | null {
       primitives,
       target: ["button", "card", "heading", "image", "custom"].includes(target)
         ? target
-        : "button",
+        : "heading",
       background: ["light", "dark", "checkerboard"].includes(background)
         ? background
         : "dark",

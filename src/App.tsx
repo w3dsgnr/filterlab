@@ -26,19 +26,10 @@ const DEFAULT_CUSTOM_HTML = `<div style="display:flex;gap:14px;align-items:cente
 </div>`;
 
 function initialState(): { state: FilterState; presetId: string | null } {
-  const params = new URLSearchParams(window.location.search);
-  const encoded = params.get("s");
-  if (encoded) {
-    const restored = decodeState(encoded);
-    if (restored) {
-      if (!restored.customHtml) restored.customHtml = DEFAULT_CUSTOM_HTML;
-      return { state: restored, presetId: null };
-    }
-  }
   return {
     state: {
       primitives: PRESETS[0].build(),
-      target: "button",
+      target: "heading",
       background: "dark",
       customHtml: DEFAULT_CUSTOM_HTML,
     },
@@ -57,6 +48,18 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("light", theme === "light");
   }, [theme]);
+
+  // restore state from a share link (?s=…) — decoding is async (deflate)
+  useEffect(() => {
+    const encoded = new URLSearchParams(window.location.search).get("s");
+    if (!encoded) return;
+    void decodeState(encoded).then((restored) => {
+      if (!restored) return;
+      if (!restored.customHtml) restored.customHtml = DEFAULT_CUSTOM_HTML;
+      setState(restored);
+      setActivePresetId(null);
+    });
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -118,7 +121,7 @@ export default function App() {
 
   const handleShare = async () => {
     const url = new URL(window.location.href);
-    url.searchParams.set("s", encodeState(state));
+    url.searchParams.set("s", await encodeState(state));
     window.history.replaceState(null, "", url);
     try {
       await navigator.clipboard.writeText(url.toString());

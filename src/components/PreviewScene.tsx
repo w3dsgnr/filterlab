@@ -11,9 +11,9 @@ interface PreviewSceneProps {
 }
 
 const TARGETS: { value: PreviewTarget; label: string }[] = [
+  { value: "heading", label: "Heading" },
   { value: "button", label: "Button" },
   { value: "card", label: "Card" },
-  { value: "heading", label: "Heading" },
   { value: "image", label: "Image" },
   { value: "custom", label: "Custom" },
 ];
@@ -27,10 +27,18 @@ const BACKGROUNDS: { value: SceneBackground; label: string }[] = [
 export function PreviewScene({ state, onTarget, onBackground, onCustomHtml }: PreviewSceneProps) {
   const svgRef = useRef<SVGSVGElement>(null);
 
-  const markup = useMemo(
-    () => buildFilterMarkup(state.primitives, { animateMode: "raf" }),
-    [state.primitives],
-  );
+  // Safari/WebKit does not repaint elements referencing url(#id) when the
+  // <filter> content changes under the same id — bump the id every rebuild
+  // so the filter reference itself changes and forces re-resolution.
+  const version = useRef(0);
+  const { markup, filterId } = useMemo(() => {
+    version.current += 1;
+    const filterId = `${DEFAULT_FILTER_ID}-v${version.current}`;
+    return {
+      markup: buildFilterMarkup(state.primitives, { filterId, animateMode: "raf" }),
+      filterId,
+    };
+  }, [state.primitives]);
 
   // rAF-driven animation (more reliable than SMIL, esp. in Safari):
   //  - feTurbulence baseFrequency breathing (legacy data-fl-anim)
@@ -149,7 +157,9 @@ export function PreviewScene({ state, onTarget, onBackground, onCustomHtml }: Pr
       <div
         className={`flex min-h-[320px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-line p-8 lg:min-h-0 ${stageBg}`}
       >
-        <div style={{ filter: `url(#${DEFAULT_FILTER_ID})` }}>
+        {/* key forces WebKit (iOS) to recreate the node — it caches the filtered
+            render and ignores both filter content and url(#id) changes otherwise */}
+        <div key={filterId} style={{ filter: `url(#${filterId})` }}>
           {state.target === "button" && (
             <button className="cursor-pointer rounded-2xl bg-indigo-500 px-10 py-5 text-2xl font-semibold text-white shadow-lg">
               Get started
@@ -176,7 +186,7 @@ export function PreviewScene({ state, onTarget, onBackground, onCustomHtml }: Pr
               }`}
               style={{ fontSize: "clamp(40px, 6.5vw, 72px)" }}
             >
-              Liquid glass is native
+              x.com/suffermill
             </h1>
           )}
 
